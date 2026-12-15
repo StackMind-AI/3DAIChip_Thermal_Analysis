@@ -6,7 +6,7 @@
 
 1. **面积** — 由总算力目标与晶体管模型得到逻辑面积；按带宽推算 TSV 数量，叠加 TSV 与混合键合（HB）焊盘面积，再经封装系数得到封装 footprint。  
 2. **功耗** — 逻辑采用 H200 功率密度 + 频率与工艺修正；内存含 bit 能量、TSV 驱动、DRAM 层刷新/漏电及 Basic Die 开销；封装含传输损耗与固定中介层功耗。  
-3. **热** — **简单模型**：单 lumped \(\theta_{JA}\)；**分层模型**：DRAM / HB / Basic / Logic 叠层热阻 + TIM / 散热器（及可选中介层），多 chiplet 并联与热耦合因子 \(\eta\)。
+3. **热** — **简单模型**：单 lumped \(\theta_{JA}\)；**分层模型**：DRAM / HB / Basic / Logic 叠层热阻 + TIM / 散热器（及可选中介层），芯粒内热阻并联后串接整包共享的壳到环境热阻，并沿用热耦合因子 \(\eta\)。
 
 详细公式、参数表与假设见下方 [技术文档](#技术文档)。
 
@@ -90,7 +90,7 @@ python gui.py --cli --help
 |------|------|
 | `--cli` | 终端运行，打印结果表 |
 | `--chiplets` | 逗号分隔的 chiplet 数量列表（默认 `4`） |
-| `--hierarchical` | 启用分层物理热阻 |
+| `--hierarchical` | 启用分层热阻（整包共享散热） |
 | `--config PATH` | JSON 参数文件 |
 | `-o` / `--output` | 结果写入 UTF-8 CSV（带 BOM，便于 Excel） |
 | `--target-fp16`、`--ambient`、`--theta-ja` | 覆盖总算力、环境温度、简单模型 \(\theta_{JA}\) |
@@ -108,6 +108,8 @@ python gui.py --cli --help
 
 字段完整列表见 `gui.py` 中的 `FORM_FIELDS`。
 
+GUI/CLI 默认使用按面积估算的物理散热参数。用于选型前请按实际散热器或冷板校准；仅做固定整包热阻的回归时，在 JSON 中设置 `"use_physical_package": false`，使用默认的整包 0.015 K/W。
+
 ---
 
 ## 在代码中调用
@@ -124,6 +126,13 @@ from chiplet_thermal import (
 # 多点扫描 → pandas.DataFrame
 df = analyze_scaling([2, 4, 8], use_hierarchical=True)
 
+# 等总带宽比较：固定 4.8 TB/s 和 989.5 TFLOPS，逐点分配单芯粒带宽
+for n in (2, 4, 8):
+    print(analyze_scaling(
+        [n], use_hierarchical=True, target_total_fp16=989.5,
+        bw_per_chiplet_tb_s=4.8 / n,
+    ).to_string(index=False))
+
 # 单次分析
 # cfg = ChipletConfig(num_chiplets=4, target_total_fp16=1979.0, process=ProcessNode("ref", 0.0), use_hierarchical=True)
 # result = ThermalPowerAnalyzer(cfg).analyze()
@@ -134,3 +143,9 @@ df = analyze_scaling([2, 4, 8], use_hierarchical=True)
 ## 输出说明
 
 `analyze_scaling` / `ThermalPowerAnalyzer` 典型结果列包括：逻辑面积、单 chiplet 面积、封装总面积、逻辑功耗、单 chiplet 总功耗、封装总功耗、结温（°C）。分层模型下结温随 chiplet 数量、面积与功耗共同变化；具体敏感性见 [thermal_modeling.md](thermal_modeling.md) 与 [area_modeling.md](area_modeling.md)。
+
+分层模型的壳到环境热阻作用于整包总功耗，不再除以芯粒数。固定每颗芯粒的带宽会使总带宽随数量变化；等总带宽比较请使用上面的示例。简单模型和默认算力设置未改。
+
+运行回归测试：
+
+    python -m unittest discover -s tests -v

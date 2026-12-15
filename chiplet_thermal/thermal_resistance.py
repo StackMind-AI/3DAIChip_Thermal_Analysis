@@ -77,7 +77,7 @@ class ChipletThermal:
 
 @dataclass
 class PackageThermal:
-    """封装级热阻 (壳‑环境)，支持系统级热耦合因子 η 和中介层热阻"""
+    """整包共享热阻（壳到环境），支持系统级热耦合因子 η 和中介层热阻"""
     use_physical: bool = False
     theta_ca: float = 0.015               # 直接指定
     h: float = C.H_CONVECTION
