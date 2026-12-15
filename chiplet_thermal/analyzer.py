@@ -35,10 +35,10 @@ class ThermalPowerAnalyzer:
             pkg = self.config.package_thermal
             r_ca_base = pkg.compute_theta_ca(total_chip_area_m2) if pkg.use_physical else pkg.theta_ca
 
-            # 系统热阻：R_system = (r_chip + r_ca_base) / N * η
-            r_single = r_chip + r_ca_base
-            eta = pkg.thermal_coupling_factor # 热耦合因子，考虑芯片间热耦合和非理想散热路径，通常 0.1~1.3
-            r_system = (r_single / self.config.num_chiplets) * eta 
+            # 芯粒内部路径并联；壳到环境的热阻由整包共享。
+            # 物理模式的 r_ca_base 已按总面积计算，不能再次除以芯粒数。
+            eta = pkg.thermal_coupling_factor
+            r_system = eta * (r_chip / self.config.num_chiplets + r_ca_base)
 
             # 均匀结温
             t_j = self.config.ambient_temp + p_package * r_system

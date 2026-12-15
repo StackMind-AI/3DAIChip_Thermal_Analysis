@@ -320,7 +320,7 @@ FORM_FIELDS: List[Dict[str, Any]] = [
         "bool",
         True,
         "",
-        "勾选：鳍片 + 对流 + TIM；不勾选：使用 PackageThermal 默认 θ_ca。",
+        "所有芯粒共享散热；勾选时按总面积估算鳍片、对流与 TIM，不勾选时使用整包默认 θ_ca。",
         widget="check",
     ),
     _f(
@@ -807,7 +807,7 @@ class ThermalGUI:
             self.result_text.insert(tk.END, "── 当前表单参数（工程单位）──\n")
             for k in sorted(f.keys()):
                 self.result_text.insert(tk.END, f"  {k}: {f[k]}\n")
-            self.result_text.insert(tk.END, f"\n── 模型: {'分层物理热阻' if hierarchical else '简单 θ_JA'} ──\n\n")
+            self.result_text.insert(tk.END, f"\n── 模型: {'分层热阻（整包共享散热）' if hierarchical else '简单 θ_JA'} ──\n\n")
             self.result_text.insert(tk.END, df.to_string(index=False))
             self.result_text.insert(tk.END, "\n")
         except Exception as e:
@@ -857,7 +857,7 @@ def build_cli_parser() -> argparse.ArgumentParser:
     p.add_argument(
         "--hierarchical",
         action="store_true",
-        help="使用分层物理热阻模型",
+        help="使用分层热阻模型（整包共享散热）",
     )
     p.add_argument(
         "--output",

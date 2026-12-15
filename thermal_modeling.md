@@ -29,7 +29,7 @@ flowchart TD
     C -->|No| D["Tj = Tamb + Ppkg × θJA"]
     C -->|Yes| E[Rchip from ChipletThermal]
     E --> F[Rca from PackageThermal]
-    F --> G["Rsystem = (Rchip + Rca) / N × η"]
+    F --> G["Rsystem = (Rchip / N + Rca) × η"]
     G --> H["Tj = Tamb + Ppkg × Rsystem"]
 ```
 
@@ -61,7 +61,7 @@ The hierarchical model splits resistance into:
 
 1. **Chiplet internal** \(R_{\mathrm{chip}}\) — junction to chip “case” surface (stack only; TIM on package side is handled separately).
 2. **Package / cooling** \(R_{ca}\) — TIM, heatsink (finned convection), optional interposer.
-3. **Multi-chiplet system** — parallel sharing of cooling path and coupling factor \(\eta\).
+3. **Multi-chiplet system** — parallel chiplet-internal paths in series with one shared package-to-ambient path, with coupling factor \(\eta\).
 
 ### 4.1 Chiplet internal stack (`ChipletThermal`)
 
@@ -146,11 +146,11 @@ Defaults:
 The analyzer combines chip and package resistances and applies a **thermal coupling factor** \(\eta\) (`thermal_coupling_factor`, default 1.15):
 
 \[
-R_{\mathrm{single}} = R_{\mathrm{chip}} + R_{ca}
+R_{\mathrm{local,eq}} = \frac{R_{\mathrm{chip}}}{N_{\mathrm{chiplets}}}
 \]
 
 \[
-R_{\mathrm{system}} = \frac{R_{\mathrm{single}}}{N_{\mathrm{chiplets}}} \cdot \eta
+R_{\mathrm{system}} = \eta \left(R_{\mathrm{local,eq}} + R_{ca}\right)
 \]
 
 \[
@@ -159,7 +159,10 @@ T_j = T_{\mathrm{amb}} + P_{\mathrm{pkg}} \cdot R_{\mathrm{system}}
 
 Interpretation (engineering approximation):
 
-- Dividing by \(N\) models **parallel heat paths** sharing the same cooling assembly.
+- Only the identical chiplet-internal paths are parallel. The common case node feeds one shared case-to-ambient path, so its rise is \(P_{\mathrm{pkg}} R_{ca}\), before applying \(\eta\). The existing uniform model attributes \(P_{\mathrm{pkg}}/N\) to each local branch.
+- Fixed \(\theta_{ca}\) is a package-level value. In physical mode, the shared resistance is already computed using \(A_{\mathrm{total}}\). Neither is divided by \(N\) again.
+- The old formula \(\eta(R_{\mathrm{chip}} + R_{ca})/N\) would model separate identical sinks if \(R_{ca}\) were a **per-chiplet** resistance. It does not apply to this package. The simple lumped mode is unchanged.
+- Regression fixture: with 100 W total, zero chiplet-internal resistance, a 0.1 K/W shared path and \(\eta=1\), the rise is 10°C at \(N=1,2,4\).
 - \(\eta \geq 1\) inflates effective resistance for **non-ideal coupling** (lateral heat spreading between chiplets, bypass paths, TIM non-uniformity).
 
 All chiplets are assigned the **same** \(T_j\) (uniform junction temperature).
@@ -236,7 +239,7 @@ R_{ca}(A_{\mathrm{total}}) = \frac{t_{\mathrm{TIM}}}{k_{\mathrm{TIM}} A_{\mathrm
 \]
 
 \[
-T_j = T_{\mathrm{amb}} + P_{\mathrm{pkg}} \cdot \frac{R_{\mathrm{chip}}(A) + R_{ca}(N A)}{N} \cdot \eta
+T_j = T_{\mathrm{amb}} + P_{\mathrm{pkg}} \cdot \left(\frac{R_{\mathrm{chip}}(A)}{N} + R_{ca}(N A)\right) \cdot \eta
 \]
 
 where \(A\) is single-chiplet area (m²), \(\beta_{\mathrm{fin}}\) = `fin_area_ratio`, \(\eta_{\mathrm{fin}}\) = `fin_efficiency`, \(\eta\) = `thermal_coupling_factor`.
@@ -293,7 +296,7 @@ T_j = T_{amb} + P_{pkg} \cdot \theta_{JA}
 
 1. 芯片内部 $R_{chip}$ — 从结到芯片“封装面”的热阻（堆栈内，封装侧 TIM 单独处理）。
 2. 封装/散热 $R_{ca}$ — TIM、散热器（翅片对流）、可选中介层（interposer）。
-3. 多 chiplet 系统 — 并联分担冷却路径以及耦合因子 $\eta$。
+3. 多 chiplet 系统 — 芯粒内部路径并联，再串接整包共享的壳到环境路径，并沿用耦合因子 $\eta$。
 
 ### 4.1 芯片内部堆栈（`ChipletThermal`）
 
@@ -330,18 +333,20 @@ R_{ca} = R_{TIM} + R_{HS} + R_{interposer}
 ### 4.3 系统级合并与 $T_j$：
 
 \[
-R_{single} = R_{chip} + R_{ca}
+R_{local,eq} = \frac{R_{chip}}{N_{chiplets}}
 \]
 
 \[
-R_{system} = \frac{R_{single}}{N_{chiplets}} \cdot \eta
+R_{system} = \eta \left(R_{local,eq} + R_{ca}\right)
 \]
 
 \[
 T_j = T_{amb} + P_{pkg} \cdot R_{system}
 \]
 
-注：除以 $N$ 模拟并联热路径；$\eta\ge1$ 考虑非理想耦合。
+均匀模型将封装总功耗均分给各芯粒内部路径，而壳到环境的共享路径承受整包总功耗。固定热阻和按总面积计算的物理热阻均不再除以芯粒数。旧公式只适用于每颗芯粒各配相同独立散热路径且 $R_{ca}$ 为单路热阻的假设。简单模型不变。
+
+回归例：总功耗 100 W、芯粒内部热阻为零、共享热阻 0.1 K/W、耦合因子为 1 时，1 / 2 / 4 颗芯粒均温升 10°C。
 
 ---
 
